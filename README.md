@@ -47,7 +47,7 @@ s = Session()
 s.solve("base")
 s.set_parameter("fuel_prices.gas", 70)
 s.solve("gas price x2")
-s.compare_runs("run_0", "run_1")   # cost +36.8 M€, average prices up by about 40 €/MWh
+s.compare_runs("run_0", "run_1")  # cost +36.8 M€, average prices up by about 40 €/MWh
 s.explain_duals("run_0", hour=43)  # Tuesday 19:00: B_ocgt sets the price of all three zones
 ```
 
