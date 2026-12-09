@@ -1,5 +1,11 @@
 # LLM scenario assistant for a power dispatch model
 
+[![CI](https://github.com/remi-simon/dispatch-llm-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/remi-simon/dispatch-llm-assistant/actions/workflows/ci.yml)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![mypy: strict](https://img.shields.io/badge/mypy-strict-blue.svg)](https://mypy.readthedocs.io/)
+
 An assistant that answers what-if questions ("What if the gas price doubled?", "Why does the price spike at 7 pm?")
 by driving an optimisation model, following the [OptiGuide](https://github.com/microsoft/OptiGuide) approach applied
 to power systems.
@@ -21,7 +27,8 @@ Multi-zone economic dispatch, formulated as a linear program in Pyomo and solved
 - unserved energy priced at 3,000 €/MWh.
 
 The dual of each zone's power balance gives its price; the duals of capacity constraints give the scarcity rent of
-units and the value of interconnection congestion.
+units and the value of interconnection congestion. The full formulation and the reading of the duals are in
+[docs/model.md](docs/model.md).
 
 Base case: 168 M€ over the week, 675 kt of CO2, average prices of 76 / 87 / 100 €/MWh in A / B / C, peaking at
 140 €/MWh on Tuesday at 18:00. Solves in about 0.3 s.
@@ -55,9 +62,14 @@ s.explain_duals("run_0", hour=43)  # Tuesday 19:00: B_ocgt sets the price of all
 
 ```bash
 uv sync
+uv run pre-commit install   # ruff, mypy and file checks on every commit
 uv run pytest
-uv run ruff check . && uv run ruff format --check .
+uv run mypy
 ```
+
+## License
+
+[MIT](LICENSE)
 
 ## Roadmap
 
