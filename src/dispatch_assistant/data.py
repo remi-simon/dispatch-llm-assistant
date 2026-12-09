@@ -32,7 +32,7 @@ class Scenario:
 
     def demand(self, zone: str) -> np.ndarray:
         """Hourly demand of the zone, in MW."""
-        return self.params["demand"][zone]["peak"] * self.demand_shapes[zone]
+        return float(self.params["demand"][zone]["peak"]) * self.demand_shapes[zone]
 
 
 def marginal_cost(params: dict[str, Any], unit: str) -> float:
@@ -41,18 +41,19 @@ def marginal_cost(params: dict[str, Any], unit: str) -> float:
     fuel = g["fuel"]
     fuel_cost = params["fuel_prices"][fuel]
     co2_cost = params["co2_price"] * params["emission_factors"][fuel]
-    return (fuel_cost + co2_cost) / g["efficiency"] + g["vom"]
+    return float((fuel_cost + co2_cost) / g["efficiency"] + g["vom"])
 
 
 def emission_rate(params: dict[str, Any], unit: str) -> float:
     """Emission rate of a thermal unit, in tCO2/MWh of electricity."""
     g = params["generators"][unit]
-    return params["emission_factors"][g["fuel"]] / g["efficiency"]
+    return float(params["emission_factors"][g["fuel"]] / g["efficiency"])
 
 
-def _thermal(zone: str, fuel: str, capacity: float, efficiency: float, vom: float) -> dict:
+def _thermal(zone: str, technology: str, fuel: str, capacity: float, efficiency: float, vom: float) -> dict[str, Any]:
     return {
         "zone": zone,
+        "technology": technology,
         "fuel": fuel,
         "capacity": capacity,
         "efficiency": efficiency,
@@ -68,15 +69,15 @@ def base_params() -> dict[str, Any]:
         "fuel_prices": {"gas": 35.0, "coal": 12.0, "uranium": 3.0},  # €/MWh thermal
         "emission_factors": {"gas": 0.202, "coal": 0.341, "uranium": 0.0},  # t/MWh thermal
         "generators": {
-            "A_nuclear": _thermal("A", "uranium", 12000, 0.33, 2.0),
-            "A_ccgt": _thermal("A", "gas", 3000, 0.55, 3.0),
-            "A_ocgt": _thermal("A", "gas", 2000, 0.38, 5.0),
-            "B_nuclear": _thermal("B", "uranium", 5000, 0.33, 2.0),
-            "B_ccgt": _thermal("B", "gas", 5000, 0.55, 3.0),
-            "B_ocgt": _thermal("B", "gas", 2000, 0.38, 5.0),
-            "C_coal": _thermal("C", "coal", 6000, 0.40, 4.0),
-            "C_ccgt": _thermal("C", "gas", 3000, 0.55, 3.0),
-            "C_ocgt": _thermal("C", "gas", 1500, 0.38, 5.0),
+            "A_nuclear": _thermal("A", "nuclear", "uranium", 12000, 0.33, 2.0),
+            "A_ccgt": _thermal("A", "ccgt", "gas", 3000, 0.55, 3.0),
+            "A_ocgt": _thermal("A", "ocgt", "gas", 2000, 0.38, 5.0),
+            "B_nuclear": _thermal("B", "nuclear", "uranium", 5000, 0.33, 2.0),
+            "B_ccgt": _thermal("B", "ccgt", "gas", 5000, 0.55, 3.0),
+            "B_ocgt": _thermal("B", "ocgt", "gas", 2000, 0.38, 5.0),
+            "C_coal": _thermal("C", "coal", "coal", 6000, 0.40, 4.0),
+            "C_ccgt": _thermal("C", "ccgt", "gas", 3000, 0.55, 3.0),
+            "C_ocgt": _thermal("C", "ocgt", "gas", 1500, 0.38, 5.0),
         },
         "renewables": {
             "A_wind": {"zone": "A", "kind": "wind", "capacity": 5000},

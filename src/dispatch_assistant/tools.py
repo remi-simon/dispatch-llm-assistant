@@ -7,6 +7,7 @@ it gets the model structure and aggregated results. Input errors come back as an
 
 from __future__ import annotations
 
+import inspect
 from typing import Any
 
 import numpy as np
@@ -149,9 +150,15 @@ class Session:
         """Single entry point for the agent loop: return the tool result or an error message."""
         if name not in TOOL_NAMES:
             return {"error": f"Unknown tool: {name!r}. Tools: {sorted(TOOL_NAMES)}"}
+        tool = getattr(self, name)
         try:
-            return getattr(self, name)(**arguments)
-        except (ToolError, TypeError) as exc:
+            # Only argument mismatches are reported to the LLM; a TypeError raised inside a tool is a bug.
+            inspect.signature(tool).bind(**arguments)
+        except TypeError as exc:
+            return {"error": f"Invalid arguments for {name}: {exc}. Signature: {name}{inspect.signature(tool)}"}
+        try:
+            return tool(**arguments)
+        except ToolError as exc:
             return {"error": str(exc)}
 
 
@@ -167,12 +174,9 @@ def _keys(node: Any) -> list[str]:
 
 def _by_technology(run: Run) -> dict[str, float]:
     out: dict[str, float] = {}
-    for g, a in run.generation.items():
-        tech = g.split("_", 1)[1]  # nuclear, ccgt, ocgt, coal
+    for unit, a in (run.generation | run.renewable_used).items():
+        tech = run.technologies[unit]
         out[tech] = out.get(tech, 0.0) + a.sum() / 1e3
-    for r, a in run.renewable_used.items():
-        kind = r.split("_", 1)[1]
-        out[kind] = out.get(kind, 0.0) + a.sum() / 1e3
     out["storage_net"] = sum((run.discharge[s] - run.charge[s]).sum() for s in run.charge) / 1e3
     return {k: _r(v) for k, v in out.items()}
 
@@ -302,7 +306,7 @@ def explain_hour(params: dict[str, Any], run: Run, t: int) -> dict[str, Any]:
 
 
 def _price_setter(
-    params: dict[str, Any], run: Run, units: dict[str, list[dict]], group: set[str], z: str, t: int
+    params: dict[str, Any], run: Run, units: dict[str, list[dict[str, Any]]], group: set[str], z: str, t: int
 ) -> str:
     price = float(run.prices[z][t])
 

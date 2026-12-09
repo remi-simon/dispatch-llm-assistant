@@ -8,6 +8,7 @@ of capacity constraints give scarcity rents and congestion values.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -49,6 +50,7 @@ class Run:
     constraint_duals: list[dict[str, Any]] = field(default_factory=list)
     marginal_costs: dict[str, float] = field(default_factory=dict)
     emission_rates: dict[str, float] = field(default_factory=dict)
+    technologies: dict[str, str] = field(default_factory=dict)  # unit -> technology, renewables included
 
     @property
     def optimal(self) -> bool:
@@ -115,7 +117,7 @@ def build_model(scenario: Scenario) -> pyo.ConcreteModel:
     m.discharge_cap = pyo.Constraint(m.S, m.T, rule=lambda m, s, t: m.discharge[s, t] <= p["storage"][s]["power"])
     m.soc_cap = pyo.Constraint(m.S, m.T, rule=lambda m, s, t: m.soc[s, t] <= p["storage"][s]["energy"])
 
-    def soc_balance(m, s, t):
+    def soc_balance(m: Any, s: str, t: int) -> Any:
         # Round-trip efficiency is split evenly between charge and discharge;
         # the state of charge is cyclic over the week.
         eta = np.sqrt(p["storage"][s]["efficiency"])
@@ -124,12 +126,12 @@ def build_model(scenario: Scenario) -> pyo.ConcreteModel:
 
     m.soc_balance = pyo.Constraint(m.S, m.T, rule=soc_balance)
 
-    def net_import(m, z, t):
+    def net_import(m: Any, z: str, t: int) -> Any:
         flows_in = sum(m.flow[l, t] for l in lines if p["lines"][l]["to"] == z)
         flows_out = sum(m.flow[l, t] for l in lines if p["lines"][l]["from"] == z)
         return flows_in - flows_out
 
-    def balance(m, z, t):
+    def balance(m: Any, z: str, t: int) -> Any:
         local = (
             sum(m.gen[g, t] for g in gens if p["generators"][g]["zone"] == z)
             + sum(m.ren[r, t] for r in rens if p["renewables"][r]["zone"] == z)
@@ -140,7 +142,7 @@ def build_model(scenario: Scenario) -> pyo.ConcreteModel:
     m.balance = pyo.Constraint(m.Z, m.T, rule=balance)
 
     m.extra = pyo.ConstraintList()
-    m.extra_index: list[list[int]] = []  # indices in m.extra for each additional constraint
+    extra_index: list[list[int]] = []  # indices in m.extra for each additional constraint
     for spec in scenario.constraints:
         validate_constraint(p, spec)
         start = len(m.extra)
@@ -156,7 +158,8 @@ def build_model(scenario: Scenario) -> pyo.ConcreteModel:
         elif kind == "must_run":
             for t in m.T:
                 m.extra.add(m.gen[spec["unit"], t] >= spec["min_mw"])
-        m.extra_index.append(list(range(start + 1, len(m.extra) + 1)))
+        extra_index.append(list(range(start + 1, len(m.extra) + 1)))
+    m.extra_index = extra_index
 
     m.cost = pyo.Objective(
         expr=sum(mc[g] * m.gen[g, t] for g in gens for t in m.T)
@@ -165,8 +168,9 @@ def build_model(scenario: Scenario) -> pyo.ConcreteModel:
     return m
 
 
-def _series(var_or_dual, keys, getter) -> dict[str, np.ndarray]:
-    return {k: np.array([getter(var_or_dual, k, t) for t in range(HOURS)]) for k in keys}
+def _series(component: Any, keys: Iterable[str], getter: Callable[[Any, str, int], float]) -> dict[str, np.ndarray]:
+    """Hourly values of an indexed variable or constraint, keyed by its first index."""
+    return {k: np.array([getter(component, k, t) for t in range(HOURS)]) for k in keys}
 
 
 def solve(scenario: Scenario) -> Run:
@@ -225,4 +229,6 @@ def solve(scenario: Scenario) -> Run:
         )
     run.marginal_costs = {g: marginal_cost(p, g) for g in p["generators"]}
     run.emission_rates = {g: emission_rate(p, g) for g in p["generators"]}
+    run.technologies = {g: v["technology"] for g, v in p["generators"].items()}
+    run.technologies |= {r: v["kind"] for r, v in p["renewables"].items()}
     return run
