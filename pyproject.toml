@@ -1,0 +1,32 @@
+[project]
+name = "dispatch-assistant"
+version = "0.1.0"
+description = "LLM assistant for scenario analysis on a power dispatch model"
+readme = "README.md"
+authors = [{ name = "Rémi Simon" }]
+requires-python = ">=3.12"
+dependencies = [
+    "highspy>=1.16.1",
+    "numpy>=2.5.5",
+    "pyomo>=6.11.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E741"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
