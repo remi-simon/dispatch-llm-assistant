@@ -97,7 +97,7 @@ model (`LLM_PROVIDER`, `LLM_MODEL`). Responses are cached on disk by request, an
 waits suited to per-minute quotas; an exhausted daily quota stops the run with a clear message.
 
 On the Gemini free tier, quotas are set per model and per day, and some models allow only 20 requests a day. The
-default, `gemini-3.5-flash-lite`, is fast and has been enough for the demo; a question takes 2 to 5 LLM calls.
+default, `gemini-3.5-flash-lite`, is fast and has been enough for the demo; a question takes 2 to 6 LLM calls.
 
 ## Development
 

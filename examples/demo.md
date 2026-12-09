@@ -26,7 +26,7 @@ When the gas price doubles (from 35.0 €/MWh_th to 70.0 €/MWh_th):
 3. `solve({"description": "gas price doubled"})`
 4. `compare_runs({"run_b": "run_1", "run_a": "run_0"})`
 
-5 LLM calls, 11269 prompt tokens, 498 completion tokens, 6.8 s.
+5 LLM calls, 11269 prompt tokens, 498 completion tokens, 0.2 s.
 
 </details>
 
@@ -61,7 +61,7 @@ Removing 5,000 MW of firm, low-cost nuclear capacity in zone B creates a major s
 3. `solve({"description": "Close B_nuclear"})`
 4. `compare_runs({"run_b": "run_1", "run_a": "run_0"})`
 
-5 LLM calls, 16384 prompt tokens, 663 completion tokens, 9.7 s.
+5 LLM calls, 16384 prompt tokens, 663 completion tokens, 0.2 s.
 
 </details>
 
@@ -77,7 +77,7 @@ On Tuesday at 7:00 PM (hour 43), the price spikes to **139.6 €/MWh** across al
 
 1. `explain_duals({"hour": 43, "run_id": "run_0"})`
 
-2 LLM calls, 4759 prompt tokens, 252 completion tokens, 25.4 s.
+2 LLM calls, 4759 prompt tokens, 252 completion tokens, 0.0 s.
 
 </details>
 
@@ -127,6 +127,29 @@ With a larger transfer capacity between B and C, power can flow more easily from
 3. `solve({"description": "double B-C line capacity"})`
 4. `compare_runs({"run_a": "run_0", "run_b": "run_1"})`
 
-5 LLM calls, 11446 prompt tokens, 523 completion tokens, 21.3 s.
+5 LLM calls, 11446 prompt tokens, 523 completion tokens, 0.2 s.
+
+</details>
+
+## What if the coal plant in zone C had to run at full power all week, with CO2 emissions capped at 300 kt?
+
+The scenario is **infeasible**.
+
+**Explanation:**
+- Forcing the 6,000 MW coal plant (`C_coal`) to run at full power for the entire week (168 hours) results in 1,008,000 MWh of coal generation.
+- With an efficiency of 0.4 and a coal emission factor of 0.341 tCO2/GJ, `C_coal` alone emits approximately **859,320 tonnes of CO2** over the week.
+- This substantially exceeds the requested CO2 emissions cap of **300,000 tonnes** (300 kt), creating a direct contradiction that makes the dispatch problem impossible to solve.
+
+<details><summary>Tool calls</summary>
+
+1. `get_data({"path": "generators"})`
+2. `add_constraint({"constraint": {"min_mw": 6000, "type": "must_run", "unit": "C_coal"}})`
+3. `add_constraint({"constraint": {"type": "co2_cap", "max_tonnes": 300000}})`
+4. `solve({"description": "C_coal must-run 6000MW and CO2 cap 300kt"})`
+5. `get_data({"path": "fuel_prices"})`
+6. `get_data({"path": "co2_intensity"})` (error)
+7. `get_data({"path": "emission_factors"})`
+
+6 LLM calls, 15795 prompt tokens, 333 completion tokens, 12.1 s.
 
 </details>

@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Infeasible demo question (must-run coal plant under a CO2 cap it cannot meet), to show how the agent handles a
+  scenario without solution.
+
 ## [0.2.0] - 2026-12-09
 
 Second milestone: an LLM agent answers questions by calling the dispatch tools.
