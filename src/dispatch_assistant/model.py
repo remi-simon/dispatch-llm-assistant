@@ -35,6 +35,7 @@ class Run:
     status: str
     message: str = ""
     total_cost: float = float("nan")
+    unserved_cost: float = 0.0  # part of total_cost due to unserved energy, at the value of lost load
     generation: dict[str, np.ndarray] = field(default_factory=dict)
     renewable_used: dict[str, np.ndarray] = field(default_factory=dict)
     renewable_available: dict[str, np.ndarray] = field(default_factory=dict)
@@ -214,6 +215,7 @@ def solve(scenario: Scenario) -> Run:
     run.soc = _series(m.soc, p["storage"], val)
     run.flows = _series(m.flow, p["lines"], val)
     run.shedding = _series(m.shed, ZONES, val)
+    run.unserved_cost = p["voll"] * float(sum(a.sum() for a in run.shedding.values()))
     run.demand = {z: scenario.demand(z) for z in ZONES}
     run.prices = _series(m.balance, ZONES, dual)
     # Duals of "<=" constraints in a minimisation are non-positive; keep the absolute value,

@@ -1,6 +1,6 @@
 [project]
 name = "dispatch-assistant"
-version = "0.1.0"
+version = "0.2.0"
 description = "LLM assistant for scenario analysis on a power dispatch model"
 readme = "README.md"
 authors = [{ name = "Rémi Simon" }]
@@ -10,8 +10,14 @@ requires-python = ">=3.12"
 dependencies = [
     "highspy>=1.16.1",
     "numpy>=2.5.5",
+    "openai>=3.66.0",
+    "pydantic>=2.14.4",
     "pyomo>=6.11.0",
+    "python-dotenv>=1.2.4",
 ]
+
+[project.scripts]
+dispatch-assistant = "dispatch_assistant.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]

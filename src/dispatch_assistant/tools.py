@@ -7,13 +7,14 @@ it gets the model structure and aggregated results. Input errors come back as an
 
 from __future__ import annotations
 
-import inspect
 from typing import Any
 
 import numpy as np
+from pydantic import ValidationError
 
 from .data import HOURS, ZONES, Scenario, base_scenario, marginal_cost
 from .model import CONSTRAINT_TYPES, Run, solve, validate_constraint
+from .schemas import TOOLS
 
 TOL = 1e-6
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -148,21 +149,21 @@ class Session:
 
     def call(self, name: str, arguments: dict[str, Any]) -> Any:
         """Single entry point for the agent loop: return the tool result or an error message."""
-        if name not in TOOL_NAMES:
-            return {"error": f"Unknown tool: {name!r}. Tools: {sorted(TOOL_NAMES)}"}
-        tool = getattr(self, name)
+        if name not in TOOLS:
+            return {"error": f"Unknown tool: {name!r}. Tools: {sorted(TOOLS)}"}
+        model, _ = TOOLS[name]
         try:
-            # Only argument mismatches are reported to the LLM; a TypeError raised inside a tool is a bug.
-            inspect.signature(tool).bind(**arguments)
-        except TypeError as exc:
-            return {"error": f"Invalid arguments for {name}: {exc}. Signature: {name}{inspect.signature(tool)}"}
+            args = model.model_validate(arguments)
+        except ValidationError as exc:
+            return {"error": f"Invalid arguments for {name}: {_format_validation_error(exc)}"}
         try:
-            return tool(**arguments)
+            return getattr(self, name)(**args.model_dump())
         except ToolError as exc:
             return {"error": str(exc)}
 
 
-TOOL_NAMES = {"get_data", "set_parameter", "add_constraint", "reset", "solve", "compare_runs", "explain_duals"}
+def _format_validation_error(exc: ValidationError) -> str:
+    return "; ".join(f"{'.'.join(str(x) for x in e['loc']) or 'arguments'}: {e['msg']}" for e in exc.errors())
 
 
 def _keys(node: Any) -> list[str]:
@@ -196,6 +197,8 @@ def summarize(run: Run) -> dict[str, Any]:
     curtailed = sum((run.renewable_available[r] - run.renewable_used[r]).sum() for r in run.renewable_used)
     return {
         "total_cost_meur": _r(run.total_cost / 1e6, 2),
+        "generation_cost_meur": _r((run.total_cost - run.unserved_cost) / 1e6, 2),
+        "unserved_energy_cost_meur": _r(run.unserved_cost / 1e6, 2),
         "emissions_kt": _r(run.emissions / 1e3),
         "prices_eur_per_mwh": prices,
         "generation_gwh": _by_technology(run),

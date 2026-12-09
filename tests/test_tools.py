@@ -33,7 +33,7 @@ def test_set_parameter_and_reset() -> None:
     [
         ({"path": "fuel_prices.oil", "value": 3}, "Unknown path"),
         ({"path": "generators.A_ccgt.zone", "value": 1}, "not a modifiable numeric parameter"),
-        ({"path": "co2_price", "value": -5}, "non-negative"),
+        ({"path": "co2_price", "value": -5}, "greater than or equal to 0"),
         ({"path": "generators.A_ccgt.efficiency", "value": 1.5}, "between 0 and 1"),
     ],
 )

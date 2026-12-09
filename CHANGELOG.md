@@ -7,6 +7,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-09
+
+Second milestone: an LLM agent answers questions by calling the dispatch tools.
+
+### Added
+
+- Agent loop with tool use: the LLM calls the tools, gets their results or error messages back, and answers once it
+  has the figures it needs, within a maximum number of steps.
+- System prompt describing the model, the hour numbering and the answering rules.
+- Pydantic models of the tool arguments, which validate the LLM's calls and generate the JSON schemas sent to it.
+- Provider-agnostic LLM client through the OpenAI-compatible API, with presets for Gemini, Groq, Mistral and Ollama,
+  an on-disk response cache, waits on per-minute rate limits and a clear error when the daily quota is exhausted.
+- `dispatch-assistant` command line: `ask` for one question, `demo` for the five demo questions.
+- Demo transcript in `examples/demo.md`, and `.env.example`.
+- Solve summaries split the total cost into generation cost and unserved energy cost.
+
+### Changed
+
+- `Session.call` validates arguments with the Pydantic models instead of inspecting method signatures.
+
 ## [0.1.0] - 2026-12-09
 
 First milestone: the dispatch model and the tools the LLM will call, in plain Python, without an LLM yet.
@@ -26,5 +46,6 @@ First milestone: the dispatch model and the tools the LLM will call, in plain Py
 - Tests, strict mypy, ruff, pre-commit hooks and GitHub Actions CI.
 - MIT license.
 
-[Unreleased]: https://github.com/remi-simon/dispatch-llm-assistant/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/remi-simon/dispatch-llm-assistant/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/remi-simon/dispatch-llm-assistant/releases/tag/v0.2.0
 [0.1.0]: https://github.com/remi-simon/dispatch-llm-assistant/releases/tag/v0.1.0

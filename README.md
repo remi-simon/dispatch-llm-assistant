@@ -13,7 +13,32 @@ to power systems.
 The LLM does not write the model: it drives it through typed tools. Data stays local; the LLM only sees the question,
 the model structure and aggregated results.
 
-> **Status: week 1.** Dispatch model, data and tools in plain Python, no LLM yet.
+> **Status: week 2.** The agent answers questions with a free LLM API (Gemini). Evaluation comes in week 3.
+
+## Quick start
+
+```bash
+uv sync
+cp .env.example .env        # then set GEMINI_API_KEY (free key from Google AI Studio)
+uv run dispatch-assistant ask "What if the gas price doubled?" --show-tools
+uv run dispatch-assistant demo   # runs the demo questions and writes examples/demo.md
+```
+
+> **Q: Why does the price spike on Tuesday at 7 pm?**
+>
+> On Tuesday at 7:00 PM (hour 43), the price spikes to **139.6 €/MWh** across all zones (A, B, and C).
+>
+> **Mechanism:**
+> - **Marginal Unit:** The price is set by **`B_ocgt`** (Open Cycle Gas Turbine in zone B), which runs partially at
+>   **186.0 MW** (out of its 2000.0 MW capacity) with a marginal cost of **139.6 €/MWh**.
+> - **System State:** Lower-cost baseload and mid-merit units (nuclear, CCGT, and coal across all zones) are operating
+>   at full capacity to meet high evening demand. Interconnections between the zones are uncongested (flow on A-B is
+>   1230.0 MW against 3000 MW capacity, and on B-C is 350.0 MW against 2500 MW capacity), allowing this marginal cost
+>   to set a uniform price across the entire system.
+
+Verbatim answer of `gemini-3.5-flash-lite`, after one `explain_duals` call.
+
+More answers, with the tool calls behind them, in [examples/demo.md](examples/demo.md).
 
 ## Model
 
@@ -58,6 +83,22 @@ s.compare_runs("run_0", "run_1")  # cost +36.8 M€, average prices up by about 
 s.explain_duals("run_0", hour=43)  # Tuesday 19:00: B_ocgt sets the price of all three zones
 ```
 
+## How the agent works
+
+1. The base case is solved first, as `run_0`.
+2. The question goes to the LLM with a system prompt describing the model and the rules: quote only figures returned
+   by the tools, explain the mechanism, report unserved energy and infeasibility.
+3. The LLM calls tools; their arguments are validated by Pydantic models, which also generate the JSON schemas sent to
+   the LLM. Errors go back to the LLM so that it can correct itself.
+4. The loop ends when the LLM answers without calling a tool, or after a maximum number of steps.
+
+The LLM client uses the OpenAI-compatible API, so the provider is a setting: Gemini, Groq, Mistral or a local Ollama
+model (`LLM_PROVIDER`, `LLM_MODEL`). Responses are cached on disk by request, and rate limits are retried with
+waits suited to per-minute quotas; an exhausted daily quota stops the run with a clear message.
+
+On the Gemini free tier, quotas are set per model and per day, and some models allow only 20 requests a day. The
+default, `gemini-3.5-flash-lite`, is fast and has been enough for the demo; a question takes 2 to 5 LLM calls.
+
 ## Development
 
 ```bash
@@ -78,6 +119,6 @@ See [CHANGELOG.md](CHANGELOG.md).
 ## Roadmap
 
 - [x] Week 1: dispatch model, data, tools in plain Python
-- [ ] Week 2: agent loop with tool use, on 5 demo questions
+- [x] Week 2: agent loop with tool use, on 5 demo questions
 - [ ] Week 3: evaluation set (~50 questions with computed answers) and metrics
 - [ ] Week 4: FastAPI service, Docker, demo, measured results
