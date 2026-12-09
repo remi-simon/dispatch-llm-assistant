@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-09
+
+First milestone: the dispatch model and the tools the LLM will call, in plain Python, without an LLM yet.
+
+### Added
+
+- Multi-zone economic dispatch LP in Pyomo, solved with HiGHS: 3 zones, 168 hours, thermal units, wind and solar,
+  storage and interconnections, with unserved energy priced at the value of lost load.
+- Deterministic base case with synthetic demand, wind and solar profiles.
+- Tools for the LLM: `get_data`, `set_parameter`, `add_constraint`, `reset`, `solve`, `compare_runs` and
+  `explain_duals`. They return aggregated JSON results and explain prices through the duals: marginal unit, zone
+  coupling, congestion and storage.
+- Predefined additional constraints: `co2_cap`, `min_renewable_share`, `max_net_import` and `must_run`, each with its
+  shadow price.
+- Warnings in the solve summary when demand is not fully served.
+- Model formulation and interpretation of the duals in `docs/model.md`.
+- Tests, strict mypy, ruff, pre-commit hooks and GitHub Actions CI.
+- MIT license.
+
+[Unreleased]: https://github.com/remi-simon/dispatch-llm-assistant/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/remi-simon/dispatch-llm-assistant/releases/tag/v0.1.0

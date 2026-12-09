@@ -67,6 +67,10 @@ uv run pytest
 uv run mypy
 ```
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
 [MIT](LICENSE)
