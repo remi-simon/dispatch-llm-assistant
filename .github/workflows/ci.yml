@@ -11,8 +11,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv sync --locked
+      - run: uv sync --locked --all-extras
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
       - run: uv run pytest
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t dispatch-assistant .
+      - name: Solve the base case in the image
+        run: docker run --rm dispatch-assistant python -c "from dispatch_assistant import Session; assert Session().solve('base')['total_cost_meur'] == 168.06"
+      - name: Serve the API and the demo page
+        run: |
+          docker run -d --name api -p 8000:8000 dispatch-assistant
+          for i in $(seq 1 30); do curl -sf localhost:8000/health && break; sleep 1; done
+          curl -sf localhost:8000/ | grep -q "Dispatch LLM assistant"
+          curl -sf localhost:8000/api/scenario | grep -q '"zones"'
+          # Without an API key, a question is refused with a clear message.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8000/api/ask \
+            -H 'content-type: application/json' -d '{"question": "?"}')" = 503
+          docker rm -f api

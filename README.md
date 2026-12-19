@@ -100,6 +100,39 @@ waits suited to per-minute quotas; an exhausted daily quota stops the run with a
 On the Gemini free tier, quotas are set per model and per day, and some models allow only 20 requests a day. The
 default, `gemini-3.5-flash-lite`, is fast and has been enough for the demo; a question takes 2 to 6 LLM calls.
 
+## API and demo page
+
+`dispatch-assistant serve` runs an HTTP API (FastAPI) and a one-page demo at <http://localhost:8000>: type a question,
+or pick an example, and read the answer with the tool calls and the solves behind it.
+
+```bash
+uv sync --extra api
+uv run dispatch-assistant serve                     # or: --provider groq --model openai/gpt-oss-120b
+```
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/ask` | `{"question": "..."}` → Markdown answer, tool calls with their results, solves, LLM calls, tokens, time |
+| `GET /api/scenario` | Parameters of the base scenario |
+| `GET /api/info` | Version, configured provider and model, example questions |
+| `GET /health` | Liveness check |
+| `GET /docs` | OpenAPI documentation |
+
+Each question runs on a fresh copy of the base scenario, and questions are served one at a time. Provider errors map
+to HTTP statuses: 503 when no LLM is configured, 429 when the daily quota is exhausted, 502 for a refused key or
+another provider error. There is no authentication: every question spends the provider's quota, so run it locally or
+behind an access control.
+
+### Docker
+
+```bash
+docker build -t dispatch-assistant .
+docker run --rm -p 8000:8000 --env-file .env dispatch-assistant
+```
+
+The image (about 280 MB) runs as a non-root user, with a health check; `.env` is passed at run time and kept out of the
+image by `.dockerignore`. The CI builds it, solves the base case in it and checks the endpoints.
+
 ## Evaluation
 
 A benchmark of 178 questions whose expected answers are computed by the solver, graded without any LLM judge.
@@ -179,7 +212,7 @@ On the 22 questions every model answered, answer accuracy is 100%, 82%, 73% and 
 ## Development
 
 ```bash
-uv sync
+uv sync --all-extras    # the tests cover the API
 uv run pre-commit install   # ruff, mypy and file checks on every commit
 uv run pytest
 uv run mypy
@@ -198,4 +231,4 @@ See [CHANGELOG.md](CHANGELOG.md).
 - [x] Week 1: dispatch model, data, tools in plain Python
 - [x] Week 2: agent loop with tool use, on 5 demo questions
 - [x] Week 3: benchmark with solver-computed answers, solver-verified grading, comparison of models on free tiers
-- [ ] Week 4: FastAPI service, Docker, demo, measured results
+- [ ] Week 4: FastAPI service, demo page, Docker

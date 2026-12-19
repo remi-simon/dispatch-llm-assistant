@@ -1,0 +1,14 @@
+# Keep secrets, local state and build outputs out of the image.
+.env
+.env.*
+.git
+.venv
+.cache
+.pytest_cache
+.ruff_cache
+.mypy_cache
+**/__pycache__
+dist
+eval
+examples
+tests

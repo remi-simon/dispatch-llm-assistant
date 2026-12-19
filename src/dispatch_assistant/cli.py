@@ -1,27 +1,19 @@
-"""Command line: ask questions, run the demo, generate the benchmark, evaluate a model and report."""
+"""Command line: ask questions, run the demo, generate the benchmark, evaluate a model, report, serve the API."""
 
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 from . import benchmark, evaluation
-from .agent import Agent, AgentResult
+from .agent import DEMO_QUESTIONS, Agent, AgentResult
 from .benchmark import Case
 from .grading import Grade
 from .llm import PROVIDERS, LLMClient, LLMConfig, ProviderAccessError, QuotaExhaustedError
-
-DEMO_QUESTIONS = [
-    "What if the gas price doubled?",
-    "What if we closed the nuclear plant in zone B?",
-    "Why does the price spike on Tuesday at 7 pm?",
-    "How much would it cost to cap CO2 emissions at 600 kt over the week?",
-    "What if we doubled the capacity of the line between B and C?",
-    "What if the coal plant in zone C had to run at full power all week, with CO2 emissions capped at 300 kt?",
-]
 
 
 def _agent(args: argparse.Namespace) -> Agent:
@@ -72,7 +64,13 @@ def main(argv: list[str] | None = None) -> int:
     rep.add_argument("--cases", type=Path, default=benchmark.DEFAULT_CASES)
     rep.add_argument("--output", type=Path, default=evaluation.DEFAULT_REPORT)
 
+    serve = commands.add_parser("serve", help="Run the HTTP API and the demo page (needs the 'api' extra)")
+    serve.add_argument("--host", default="127.0.0.1", help="Address to listen on (0.0.0.0 in a container)")
+    serve.add_argument("--port", type=int, default=8000)
+
     args = parser.parse_args(argv)
+    if args.command == "serve":
+        return _serve(args)
     if args.command == "benchmark":
         return _benchmark(args)
     if args.command == "report":
@@ -94,6 +92,22 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "eval":
             print("Finished cases are saved: run the same command again to resume.", file=sys.stderr)
         return 3
+
+
+def _serve(args: argparse.Namespace) -> int:
+    try:
+        import uvicorn
+
+        from .api import create_app
+    except ImportError:
+        print("error: the API needs the 'api' extra: uv sync --extra api", file=sys.stderr)
+        return 2
+    if args.provider:
+        os.environ["LLM_PROVIDER"] = args.provider
+    if args.model:
+        os.environ["LLM_MODEL"] = args.model
+    uvicorn.run(create_app(), host=args.host, port=args.port)
+    return 0
 
 
 def _benchmark(args: argparse.Namespace) -> int:
