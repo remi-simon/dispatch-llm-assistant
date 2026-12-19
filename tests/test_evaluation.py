@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import httpx2 as httpx
+from openai import BadRequestError
 from openai.types.chat import ChatCompletion
 
 from dispatch_assistant.agent import Agent
@@ -31,11 +33,14 @@ def _completion(content: str | None = None, calls: list[tuple[str, dict[str, Any
 
 
 class ScriptedClient:
-    def __init__(self, responses: list[ChatCompletion]):
+    def __init__(self, responses: list[ChatCompletion | Exception]):
         self.responses = list(responses)
 
     def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> ChatCompletion:
-        return self.responses.pop(0)
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
 
 
 GAS_X2 = Case(
@@ -96,3 +101,19 @@ def test_run_records_resumes_and_reports(tmp_path: Path) -> None:
     text = report(results, [GAS_X2, BASE])
     assert "| 50% (1/2) | 100% (1/1) |" in text
     assert "`base`" in text and "168.06" in text
+
+
+def test_a_rejected_request_fails_its_case_only(tmp_path: Path) -> None:
+    output = tmp_path / "results.jsonl"
+    response = httpx.Response(400, text="tool_use_failed", request=httpx.Request("POST", "http://localhost"))
+    client = ScriptedClient(
+        [
+            BadRequestError("Failed to call a function", response=response, body=None),
+            _completion("The base case costs 168.06 M€."),
+        ]
+    )
+    assert run(Agent(client), [GAS_X2, BASE], output) == 2
+    records = load_records(output)
+    assert records["gas-x2"]["stopped"] == "error" and "400" in records["gas-x2"]["error"]
+    grades = {c.id: g for c, _, g in load_results([output], [GAS_X2, BASE])[0].graded}
+    assert not grades["gas-x2"].answer_ok and grades["base"].answer_ok

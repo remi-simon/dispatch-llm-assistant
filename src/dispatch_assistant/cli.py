@@ -12,7 +12,7 @@ from . import benchmark, evaluation
 from .agent import Agent, AgentResult
 from .benchmark import Case
 from .grading import Grade
-from .llm import PROVIDERS, LLMClient, LLMConfig, QuotaExhaustedError
+from .llm import PROVIDERS, LLMClient, LLMConfig, ProviderAccessError, QuotaExhaustedError
 
 DEMO_QUESTIONS = [
     "What if the gas price doubled?",
@@ -86,6 +86,9 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         return _run(args, agent)
+    except ProviderAccessError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 4
     except QuotaExhaustedError as exc:
         print(f"error: {exc}", file=sys.stderr)
         if args.command == "eval":

@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from openai import BadRequestError
+
 from .agent import Agent
 from .benchmark import Case
 from .grading import Grade, grade
@@ -68,7 +70,23 @@ def run_case(agent: Agent, case: Case) -> dict[str, Any]:
     record: dict[str, Any] = {"case_id": case.id, "question": case.question}
     if isinstance(client, LLMClient):
         record |= {"provider": client.config.provider, "model": client.config.model}
-    result = agent.ask(case.question, session)
+    try:
+        result = agent.ask(case.question, session)
+    except BadRequestError as exc:
+        # The provider rejected one request of this question (e.g. a malformed tool call): a failed case,
+        # not a reason to stop the run.
+        return record | {
+            "answer": "",
+            "stopped": "error",
+            "error": f"{exc.status_code}: {exc.message}"[:500],
+            "tool_calls": [],
+            "llm_calls": 0,
+            "cached_llm_calls": 0,
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "seconds": 0.0,
+            "runs": _runs(session),
+        }
     record |= {
         "answer": result.answer,
         "stopped": result.stopped,
@@ -80,17 +98,21 @@ def run_case(agent: Agent, case: Case) -> dict[str, Any]:
         "prompt_tokens": result.prompt_tokens,
         "completion_tokens": result.completion_tokens,
         "seconds": round(result.seconds, 2),
-        "runs": [
-            {
-                "id": run_id,
-                "description": session.run_descriptions[run_id],
-                "status": run.status,
-                "total_cost_meur": run.total_cost / 1e6 if run.optimal else None,
-            }
-            for run_id, run in session.runs.items()
-        ],
+        "runs": _runs(session),
     }
     return record
+
+
+def _runs(session: Session) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": run_id,
+            "description": session.run_descriptions[run_id],
+            "status": run.status,
+            "total_cost_meur": run.total_cost / 1e6 if run.optimal else None,
+        }
+        for run_id, run in session.runs.items()
+    ]
 
 
 def run(
@@ -101,8 +123,9 @@ def run(
 ) -> int:
     """Answer the cases that have no record in ``output`` yet; return how many were answered.
 
-    Errors from the LLM provider propagate (after the finished cases are saved), so that a quota
-    exhaustion stops the run instead of recording a series of failures.
+    A request rejected as invalid (400) fails its case only. Other provider errors propagate, after
+    the finished cases are saved, so that a quota exhaustion stops the run instead of recording a
+    series of failures.
     """
     done = load_records(output)
     output.parent.mkdir(parents=True, exist_ok=True)

@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from openai import OpenAI, RateLimitError
+from openai import APIStatusError, OpenAI, RateLimitError
 from openai.types.chat import ChatCompletion
 
 PROVIDERS: dict[str, dict[str, str]] = {
@@ -40,6 +40,17 @@ PROVIDERS: dict[str, dict[str, str]] = {
 
 class QuotaExhaustedError(RuntimeError):
     """The provider's daily quota is used up: retrying within minutes will not help."""
+
+
+class ProviderAccessError(RuntimeError):
+    """The provider refuses the key: invalid, without access to the model, or without a subscription."""
+
+
+ACCESS_ERRORS = {
+    401: "the API key is invalid",
+    402: "the account has no active plan or credit for this API",
+    403: "the API key has no access to this model",
+}
 
 
 def _is_daily_quota(exc: RateLimitError) -> bool:
@@ -153,6 +164,13 @@ class LLMClient:
                 delay = float(retry_after) if retry_after and retry_after.replace(".", "", 1).isdigit() else wait
                 self.usage.rate_limit_waits += 1
                 time.sleep(delay)
+            except APIStatusError as exc:
+                if exc.status_code in ACCESS_ERRORS:
+                    raise ProviderAccessError(
+                        f"{self.config.provider} / {self.config.model} refused the request ({exc.status_code}): "
+                        f"{ACCESS_ERRORS[exc.status_code]}. Check the key and the account in the provider's console."
+                    ) from exc
+                raise
         raise AssertionError("unreachable")
 
     def _cache_path(self, request: dict[str, Any]) -> Path | None:

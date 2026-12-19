@@ -6,11 +6,11 @@ from typing import Any
 
 import httpx2 as httpx
 import pytest
-from openai import RateLimitError
+from openai import APIStatusError, RateLimitError
 from openai.types.chat import ChatCompletion
 
 from dispatch_assistant.agent import Agent
-from dispatch_assistant.llm import LLMClient, LLMConfig, QuotaExhaustedError
+from dispatch_assistant.llm import LLMClient, LLMConfig, ProviderAccessError, QuotaExhaustedError
 from dispatch_assistant.schemas import TOOLS, tool_specs
 from dispatch_assistant.tools import Session
 
@@ -164,3 +164,16 @@ def test_per_minute_limit_is_retried(tmp_path: Path, monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(client._client.chat.completions, "create", create)
     assert client.chat([{"role": "user", "content": "hi"}], []).choices[0].message.content == "ok"
     assert client.usage.rate_limit_waits == 1
+
+
+@pytest.mark.parametrize("status", [401, 402, 403])
+def test_access_errors_are_explained(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: int) -> None:
+    client = _client(tmp_path)
+
+    def create(**_: Any) -> ChatCompletion:
+        response = httpx.Response(status, text="refused", request=httpx.Request("POST", "http://localhost"))
+        raise APIStatusError("refused", response=response, body=None)
+
+    monkeypatch.setattr(client._client.chat.completions, "create", create)
+    with pytest.raises(ProviderAccessError, match=f"\\({status}\\)"):
+        client.chat([{"role": "user", "content": "hi"}], [])
