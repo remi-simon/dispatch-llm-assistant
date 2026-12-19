@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dispatch LLM assistant</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
+    --accent: #1f5f8b; --accent-soft: #e8f0f6; --error: #a33a2b; --ok: #2d6a3e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --panel: #1f1f1d; --text: #ecece8; --muted: #9a9a93; --line: #34342f;
+      --accent: #7fb3d9; --accent-soft: #22303b; --error: #e08a7c; --ok: #8cc79a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  form { display: flex; gap: 8px; }
+  textarea { flex: 1; resize: vertical; min-height: 48px; padding: 10px 12px; font: inherit; color: inherit;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  button { font: inherit; border-radius: 8px; cursor: pointer; }
+  button.primary { padding: 0 20px; border: 0; background: var(--accent); color: var(--panel); font-weight: 600; }
+  button.primary:disabled { opacity: .5; cursor: wait; }
+  .examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 28px; }
+  .examples button { padding: 4px 10px; border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+    font-size: 13px; }
+  .examples button:hover { color: var(--text); border-color: var(--accent); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px 24px;
+    margin-bottom: 16px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 12px; }
+  .answer h1, .answer h2, .answer h3 { font-size: 16px; text-transform: none; letter-spacing: 0; color: var(--text);
+    margin: 18px 0 6px; }
+  .answer table, table.runs { border-collapse: collapse; margin: 10px 0; font-size: 14px; }
+  .answer th, .answer td, table.runs th, table.runs td { border-bottom: 1px solid var(--line); padding: 4px 10px;
+    text-align: left; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  code { background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  ol.calls { margin: 0; padding-left: 22px; }
+  ol.calls li { margin-bottom: 6px; }
+  ol.calls details pre { max-height: 260px; overflow: auto; background: var(--bg); padding: 8px; border-radius: 6px;
+    font-size: 12px; }
+  .err { color: var(--error); }
+  .ok { color: var(--ok); }
+  .meta { color: var(--muted); font-size: 13px; }
+  .status { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Dispatch LLM assistant</h1>
+  <p class="sub">What-if questions on a 3-zone power dispatch model, answered by an LLM that drives the optimisation
+    model through typed tools. <span id="model"></span></p>
+
+  <form id="form">
+    <textarea id="question" placeholder="What if the gas price doubled?" required maxlength="1000"></textarea>
+    <button class="primary" id="submit" type="submit">Ask</button>
+  </form>
+  <div class="examples" id="examples"></div>
+
+  <p class="status" id="status" hidden></p>
+  <section id="result" hidden>
+    <div class="panel"><h2>Answer</h2><div class="answer" id="answer"></div></div>
+    <div class="panel"><h2>Tool calls</h2><ol class="calls" id="calls"></ol></div>
+    <div class="panel"><h2>Solves</h2>
+      <table class="runs"><thead><tr><th>Run</th><th>Scenario</th><th>Status</th><th>Total cost (M€)</th></tr></thead>
+        <tbody id="runs"></tbody></table>
+      <p class="meta" id="usage"></p>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+
+function escapeHtml(text) {
+  return text.replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+}
+
+// Small Markdown subset (headings, bold, italics, code, lists, tables, paragraphs), applied to escaped text.
+function inline(text) {
+  return text
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>");
+}
+
+function markdown(source) {
+  const lines = escapeHtml(source).split("\n");
+  const out = [];
+  let list = null, paragraph = [];
+  const flush = () => {
+    if (paragraph.length) { out.push("<p>" + inline(paragraph.join(" ")) + "</p>"); paragraph = []; }
+    if (list) { out.push(`</${list}>`); list = null; }
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const heading = line.match(/^(#{1,4})\s+(.*)/);
+    const bullet = line.match(/^\s*[-*]\s+(.*)/);
+    const numbered = line.match(/^\s*\d+\.\s+(.*)/);
+    if (line.trim().startsWith("|") && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
+      flush();
+      const cells = (row) => row.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim()));
+      let html = "<table><thead><tr>" + cells(line).map((c) => `<th>${c}</th>`).join("") + "</tr></thead><tbody>";
+      i += 2;
+      while (i < lines.length && lines[i].trim().startsWith("|")) {
+        html += "<tr>" + cells(lines[i]).map((c) => `<td>${c}</td>`).join("") + "</tr>";
+        i++;
+      }
+      out.push(html + "</tbody></table>");
+      i--;
+    } else if (heading) {
+      flush(); out.push(`<h3>${inline(heading[2])}</h3>`);
+    } else if (bullet || numbered) {
+      const kind = bullet ? "ul" : "ol";
+      if (paragraph.length) { out.push("<p>" + inline(paragraph.join(" ")) + "</p>"); paragraph = []; }
+      if (list !== kind) { if (list) out.push(`</${list}>`); out.push(`<${kind}>`); list = kind; }
+      out.push(`<li>${inline((bullet || numbered)[1])}</li>`);
+    } else if (!line.trim()) {
+      flush();
+    } else {
+      if (list) { out.push(`</${list}>`); list = null; }
+      paragraph.push(line.trim());
+    }
+  }
+  flush();
+  return out.join("\n");
+}
+
+function renderResult(data) {
+  $("answer").innerHTML = markdown(data.answer);
+  $("calls").innerHTML = data.tool_calls.map((call) => {
+    const args = typeof call.arguments === "string" ? call.arguments : JSON.stringify(call.arguments);
+    const flag = call.error ? ' <span class="err">error</span>' : "";
+    return `<li><code>${escapeHtml(call.name)}(${escapeHtml(args)})</code>${flag}
+      <details><summary class="meta">result</summary><pre>${escapeHtml(JSON.stringify(call.result, null, 2))}</pre></details></li>`;
+  }).join("") || '<li class="meta">No tool call.</li>';
+  $("runs").innerHTML = data.runs.map((run) => {
+    const status = run.status === "optimal" ? `<span class="ok">${run.status}</span>` : `<span class="err">${escapeHtml(run.status)}</span>`;
+    const cost = run.total_cost_meur === null ? "—" : run.total_cost_meur.toFixed(2);
+    return `<tr><td><code>${escapeHtml(run.id)}</code></td><td>${escapeHtml(run.description)}</td><td>${status}</td><td class="num">${cost}</td></tr>`;
+  }).join("");
+  $("usage").textContent = `${data.llm_calls} LLM calls, ${data.prompt_tokens + data.completion_tokens} tokens, ` +
+    `${data.seconds.toFixed(1)} s` + (data.stopped === "answer" ? "" : " (stopped before answering)");
+  $("result").hidden = false;
+}
+
+async function ask(question) {
+  $("submit").disabled = true;
+  $("result").hidden = true;
+  $("status").hidden = false;
+  $("status").className = "status";
+  $("status").textContent = "The agent is working: each question takes a few LLM calls and solves…";
+  try {
+    const response = await fetch("/api/ask", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({question}),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail));
+    $("status").hidden = true;
+    renderResult(data);
+  } catch (error) {
+    $("status").className = "status err";
+    $("status").textContent = error.message;
+  } finally {
+    $("submit").disabled = false;
+  }
+}
+
+$("form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const question = $("question").value.trim();
+  if (question) ask(question);
+});
+
+// A link such as /?q=What+if+the+gas+price+doubled%3F asks its question on load.
+const linked = new URLSearchParams(location.search).get("q");
+if (linked) { $("question").value = linked; ask(linked); }
+
+fetch("/api/info").then((r) => r.json()).then((info) => {
+  $("model").textContent = info.model ? `Model: ${info.provider} / ${info.model}.` : "No LLM configured.";
+  for (const example of info.examples) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = example;
+    button.addEventListener("click", () => { $("question").value = example; ask(example); });
+    $("examples").appendChild(button);
+  }
+});
+</script>
+</body>
+</html>

@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- HTTP API (FastAPI, optional `api` extra): `POST /api/ask` returns the answer with its tool calls and solves,
+  plus `/api/scenario`, `/api/info` and `/health`. Provider errors map to 503, 429 and 502.
+- One-page demo at `/`, without external dependencies: example questions, rendered answer, tool calls with their
+  results, solves.
+- `dispatch-assistant serve`.
+- Dockerfile (multi-stage, non-root, health check) and a CI job that builds the image and checks the endpoints.
+
 ## [0.3.0] - 2026-12-20
 
 Third milestone: a solver-graded benchmark and a comparison of four models on free tiers.

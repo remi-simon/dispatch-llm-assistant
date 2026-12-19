@@ -48,6 +48,16 @@ How to answer:
 """
 
 
+DEMO_QUESTIONS = [
+    "What if the gas price doubled?",
+    "What if we closed the nuclear plant in zone B?",
+    "Why does the price spike on Tuesday at 7 pm?",
+    "How much would it cost to cap CO2 emissions at 600 kt over the week?",
+    "What if we doubled the capacity of the line between B and C?",
+    "What if the coal plant in zone C had to run at full power all week, with CO2 emissions capped at 300 kt?",
+]
+
+
 class ChatClient(Protocol):
     def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> ChatCompletion: ...
 
