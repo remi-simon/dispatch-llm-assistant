@@ -177,3 +177,14 @@ def test_access_errors_are_explained(tmp_path: Path, monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(client._client.chat.completions, "create", create)
     with pytest.raises(ProviderAccessError, match=f"\\({status}\\)"):
         client.chat([{"role": "user", "content": "hi"}], [])
+
+
+def test_cached_responses_with_unlisted_fields_are_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    client = _client(tmp_path)
+    monkeypatch.setattr(client, "_create_with_rate_limit_waits", lambda request: completion("hello"))
+    messages = [{"role": "user", "content": "hi"}]
+    client.chat(messages, [])
+    (path,) = tmp_path.rglob("*.json")
+    path.write_text(json.dumps({**json.loads(path.read_text()), "service_tier": "on_demand"}))
+    assert client.chat(messages, []).choices[0].message.content == "hello"
+    assert client.usage.cache_hits == 1

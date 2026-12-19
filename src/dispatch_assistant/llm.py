@@ -135,7 +135,11 @@ class LLMClient:
 
         path = self._cache_path(request)
         if path is not None and path.exists():
-            response = ChatCompletion.model_validate_json(path.read_text())
+            data = json.loads(path.read_text())
+            # Providers may send values the SDK's model does not list (Groq: service_tier "on_demand"), which
+            # it accepts when parsing a live response but not when validating a cached one. The field is unused.
+            data.pop("service_tier", None)
+            response = ChatCompletion.model_validate(data)
             self.usage.add(response, 0.0, cached=True)
             return response
 
