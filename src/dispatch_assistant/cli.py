@@ -1,4 +1,4 @@
-"""Command line: ask a question, or run the demo questions and write their transcripts."""
+"""Command line: ask questions, run the demo, generate the benchmark, evaluate a model and report."""
 
 from __future__ import annotations
 
@@ -8,7 +8,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from . import benchmark, evaluation
 from .agent import Agent, AgentResult
+from .benchmark import Case
+from .grading import Grade
 from .llm import PROVIDERS, LLMClient, LLMConfig, QuotaExhaustedError
 
 DEMO_QUESTIONS = [
@@ -52,7 +55,29 @@ def main(argv: list[str] | None = None) -> int:
     demo = commands.add_parser("demo", help="Run the demo questions and write a Markdown transcript")
     demo.add_argument("--output", type=Path, default=Path("examples/demo.md"))
 
+    bench = commands.add_parser("benchmark", help="Generate the benchmark cases with the solver (no LLM)")
+    bench.add_argument("--per-family", type=int, default=16, help="Maximum number of cases per generated family")
+    bench.add_argument("--output", type=Path, default=benchmark.DEFAULT_CASES)
+
+    ev = commands.add_parser("eval", help="Answer the benchmark questions; resumes an interrupted run")
+    ev.add_argument("--cases", type=Path, default=benchmark.DEFAULT_CASES)
+    ev.add_argument("--family", action="append", help="Only this family (repeatable)")
+    ev.add_argument("--split", choices=["generated", "handwritten"])
+    ev.add_argument("--per-family", type=int, help="Only the first N cases of each family")
+    ev.add_argument("--limit", type=int, help="Only the first N selected cases")
+    ev.add_argument("--output", type=Path, help="Results file (default: eval/results/<provider>--<model>.jsonl)")
+
+    rep = commands.add_parser("report", help="Grade the results files and write the Markdown report (no LLM)")
+    rep.add_argument("results", nargs="*", type=Path, help="Results files (default: all in eval/results)")
+    rep.add_argument("--cases", type=Path, default=benchmark.DEFAULT_CASES)
+    rep.add_argument("--output", type=Path, default=evaluation.DEFAULT_REPORT)
+
     args = parser.parse_args(argv)
+    if args.command == "benchmark":
+        return _benchmark(args)
+    if args.command == "report":
+        return _report(args)
+
     try:
         agent = _agent(args)
     except ValueError as exc:
@@ -63,13 +88,53 @@ def main(argv: list[str] | None = None) -> int:
         return _run(args, agent)
     except QuotaExhaustedError as exc:
         print(f"error: {exc}", file=sys.stderr)
+        if args.command == "eval":
+            print("Finished cases are saved: run the same command again to resume.", file=sys.stderr)
         return 3
+
+
+def _benchmark(args: argparse.Namespace) -> int:
+    cases = benchmark.generate(args.per_family, progress=lambda msg: print(msg, file=sys.stderr))
+    benchmark.save(cases, args.output)
+    print(f"{len(cases)} cases written to {args.output}", file=sys.stderr)
+    return 0
+
+
+def _report(args: argparse.Namespace) -> int:
+    cases = benchmark.load(args.cases)
+    paths = args.results or sorted(evaluation.DEFAULT_RESULTS.glob("*.jsonl"))
+    text = evaluation.report(evaluation.load_results(paths, cases), cases)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(text)
+    print(text)
+    print(f"Report written to {args.output}", file=sys.stderr)
+    return 0
+
+
+def _eval(args: argparse.Namespace, agent: Agent) -> int:
+    if not isinstance(agent.client, LLMClient):
+        raise TypeError("eval needs an LLMClient")
+    config = agent.client.config
+    cases = evaluation.select(benchmark.load(args.cases), args.family, args.split, args.per_family, args.limit)
+    output = args.output or evaluation.results_path(config.provider, config.model)
+    todo = len(cases) - len(set(evaluation.load_records(output)) & {c.id for c in cases})
+    print(f"{config.provider} / {config.model}: {todo} of {len(cases)} cases to answer -> {output}", file=sys.stderr)
+
+    def progress(case: Case, record: dict[str, object], grade: Grade) -> None:
+        verdict = "ok  " if grade.answer_ok else "FAIL"
+        print(f"  {verdict} {case.id}  {record['llm_calls']} LLM calls  {grade.failure}", file=sys.stderr)
+
+    evaluation.run(agent, cases, output, progress)
+    print("Done. Run `dispatch-assistant report` for the metrics.", file=sys.stderr)
+    return 0
 
 
 def _run(args: argparse.Namespace, agent: Agent) -> int:
     if args.command == "ask":
         _print(agent.ask(args.question), args.show_tools)
         return 0
+    if args.command == "eval":
+        return _eval(args, agent)
 
     config = agent.client.config if isinstance(agent.client, LLMClient) else None
     model = f"{config.provider} / {config.model}" if config else "unknown model"

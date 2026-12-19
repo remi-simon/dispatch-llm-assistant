@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Infeasible demo question (must-run coal plant under a CO2 cap it cannot meet), to show how the agent handles a
   scenario without solution.
+- Benchmark of 178 questions with expected answers computed by the solver (`eval/cases.jsonl`): 166 generated from
+  templates and parameter grids in 11 families, 12 handwritten (French, paraphrases, multi-step, out of scope).
+  Generated draws are kept only when the checked figures differ from the base case.
+- Grading without an LLM judge: expected figures found in the answer within tolerance (English and French number
+  formats), scenario verified by the objective value of the agent's solves, and figures not returned by any tool.
+- `dispatch-assistant benchmark`, `eval` (resumable, one results file per model) and `report` (Markdown metrics by
+  model and by family, failed answers, ungrounded figures).
 
 ## [0.2.0] - 2026-12-09
 

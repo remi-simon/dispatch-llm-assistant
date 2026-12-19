@@ -1,0 +1,98 @@
+"""Evaluation runner and report, with a scripted LLM: no network call, no quota used."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+from openai.types.chat import ChatCompletion
+
+from dispatch_assistant.agent import Agent
+from dispatch_assistant.benchmark import Case, Op, number_check
+from dispatch_assistant.evaluation import load_records, load_results, report, results_path, run, select
+
+
+def _completion(content: str | None = None, calls: list[tuple[str, dict[str, Any]]] | None = None) -> ChatCompletion:
+    message: dict[str, Any] = {"role": "assistant", "content": content}
+    if calls:
+        message["tool_calls"] = [
+            {"id": f"call_{i}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
+            for i, (name, args) in enumerate(calls)
+        ]
+    return ChatCompletion.model_validate(
+        {
+            "id": "x",
+            "object": "chat.completion",
+            "created": 0,
+            "model": "fake",
+            "choices": [{"index": 0, "finish_reason": "stop", "message": message}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110},
+        }
+    )
+
+
+class ScriptedClient:
+    def __init__(self, responses: list[ChatCompletion]):
+        self.responses = list(responses)
+
+    def chat(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> ChatCompletion:
+        return self.responses.pop(0)
+
+
+GAS_X2 = Case(
+    id="gas-x2",
+    split="generated",
+    family="fuel_price",
+    question="What would the total cost of the week be if the gas price doubled?",
+    ops=[Op(tool="set_parameter", args={"path": "fuel_prices.gas", "value": 70.0})],
+    expected_status="optimal",
+    reference_cost_meur=204.8116,
+    checks=[number_check("total cost (M€)", 204.81, 2)],
+)
+BASE = Case(
+    id="base",
+    split="handwritten",
+    family="multi_step",
+    question="What is the total cost of the base case?",
+    expected_status="base",
+    checks=[number_check("total cost (M€)", 168.06, 2)],
+)
+
+
+def test_select() -> None:
+    cases = [GAS_X2, BASE]
+    assert select(cases, families=["fuel_price"]) == [GAS_X2]
+    assert select(cases, split="handwritten") == [BASE]
+    assert select(cases, per_family=1, limit=1) == [GAS_X2]
+
+
+def test_results_path_is_a_safe_file_name() -> None:
+    assert results_path("groq", "openai/gpt-oss-120b", Path("r")) == Path("r/groq--openai_gpt-oss-120b.jsonl")
+
+
+def test_run_records_resumes_and_reports(tmp_path: Path) -> None:
+    output = tmp_path / "results.jsonl"
+    client = ScriptedClient(
+        [
+            _completion(calls=[("set_parameter", {"path": "fuel_prices.gas", "value": 70})]),
+            _completion(calls=[("solve", {"description": "gas x2"})]),
+            _completion("The total cost rises to 204.81 M€."),
+            _completion("The base case costs 170 M€."),  # wrong figure
+        ]
+    )
+    agent = Agent(client)
+    assert run(agent, [GAS_X2, BASE], output) == 2
+    records = load_records(output)
+    assert set(records) == {"gas-x2", "base"}
+    assert [r["id"] for r in records["gas-x2"]["runs"]] == ["run_0", "run_1"]
+
+    # Resume: the finished cases are skipped, so the client is not called again.
+    assert run(agent, [GAS_X2, BASE], output) == 0
+
+    results = load_results([output], [GAS_X2, BASE])
+    grades = {c.id: g for c, _, g in results[0].graded}
+    assert grades["gas-x2"].answer_ok and grades["gas-x2"].scenario_ok
+    assert not grades["base"].answer_ok and grades["base"].scenario_ok is None
+
+    text = report(results, [GAS_X2, BASE])
+    assert "| 50% (1/2) | 100% (1/1) |" in text
+    assert "`base`" in text and "168.06" in text

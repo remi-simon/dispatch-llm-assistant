@@ -13,7 +13,8 @@ to power systems.
 The LLM does not write the model: it drives it through typed tools. Data stays local; the LLM only sees the question,
 the model structure and aggregated results.
 
-> **Status: week 2.** The agent answers questions with a free LLM API (Gemini). Evaluation comes in week 3.
+> **Status: week 3.** The agent answers questions with a free LLM API (Gemini); a 178-question benchmark graded by
+> the solver measures it. Results for several models are in progress.
 
 ## Quick start
 
@@ -99,6 +100,42 @@ waits suited to per-minute quotas; an exhausted daily quota stops the run with a
 On the Gemini free tier, quotas are set per model and per day, and some models allow only 20 requests a day. The
 default, `gemini-3.5-flash-lite`, is fast and has been enough for the demo; a question takes 2 to 6 LLM calls.
 
+## Evaluation
+
+A benchmark of 178 questions whose expected answers are computed by the solver, graded without any LLM judge.
+
+**Cases** (`eval/cases.jsonl`, regenerated with `dispatch-assistant benchmark`):
+
+- 166 generated from question templates and parameter grids, in 11 families: fuel prices, CO2 price, unit outages,
+  line capacities, demand changes, renewable capacities, CO2 caps and their implicit price, prices at a given hour,
+  price-setting units, combined price changes and infeasible scenarios;
+- 12 handwritten: French questions, paraphrases, multi-step scenarios and questions outside the model (a new plant,
+  unit commitment, a zone that does not exist).
+
+Each case stores the scenario changes that answer it, as tool calls, and the solver's results for that scenario. A
+generated draw is kept only if every checked figure differs from its base case value by more than the tolerance, so
+that quoting the base case cannot pass.
+
+**Metrics** (`dispatch-assistant report`, written to `eval/report.md`):
+
+| Metric | Verified by |
+|---|---|
+| Answer | Every expected figure appears in the answer, within 0.5% or the tools' rounding; or the expected statement (price-setting unit, infeasibility, out of scope) |
+| Scenario | One of the agent's solves has the reference objective value, or is infeasible when it should be: any formulation of the same change is accepted |
+| Grounded | Every figure of the answer comes from a tool result, the question or the system prompt |
+| Cost | LLM calls, tool errors, tokens and wall time per question |
+
+```bash
+uv run dispatch-assistant eval --per-family 2          # a balanced subset: 2 cases per family
+uv run dispatch-assistant --provider groq eval         # the whole benchmark, with another provider
+uv run dispatch-assistant report                       # grade every file of eval/results/
+```
+
+Results are written to `eval/results/<provider>--<model>.jsonl` as each case is answered, so a run stopped by a daily
+quota resumes where it stopped. Records keep the raw answers, tool calls and solves, and grading happens in the report:
+a change to the grader re-grades past runs without calling the LLM again. The CI never calls an LLM: the benchmark,
+the grader and the runner are tested offline with a scripted client.
+
 ## Development
 
 ```bash
@@ -120,5 +157,5 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 - [x] Week 1: dispatch model, data, tools in plain Python
 - [x] Week 2: agent loop with tool use, on 5 demo questions
-- [ ] Week 3: evaluation set (~50 questions with computed answers) and metrics
+- [ ] Week 3: benchmark with solver-computed answers, solver-verified grading, comparison of Gemini, Groq and Mistral
 - [ ] Week 4: FastAPI service, Docker, demo, measured results
