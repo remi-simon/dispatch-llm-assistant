@@ -10,7 +10,16 @@ from openai.types.chat import ChatCompletion
 
 from dispatch_assistant.agent import Agent
 from dispatch_assistant.benchmark import Case, Op, number_check
-from dispatch_assistant.evaluation import load_records, load_results, report, results_path, run, select
+from dispatch_assistant.evaluation import (
+    ModelResults,
+    load_records,
+    load_results,
+    report,
+    results_path,
+    run,
+    select,
+)
+from dispatch_assistant.grading import Grade, grade
 
 
 def _completion(content: str | None = None, calls: list[tuple[str, dict[str, Any]]] | None = None) -> ChatCompletion:
@@ -117,3 +126,19 @@ def test_a_rejected_request_fails_its_case_only(tmp_path: Path) -> None:
     assert records["gas-x2"]["stopped"] == "error" and "400" in records["gas-x2"]["error"]
     grades = {c.id: g for c, _, g in load_results([output], [GAS_X2, BASE])[0].graded}
     assert not grades["gas-x2"].answer_ok and grades["base"].answer_ok
+
+
+def test_report_compares_models_on_the_same_questions() -> None:
+    def record(case: Case, answer: str) -> dict[str, Any]:
+        return {"case_id": case.id, "question": case.question, "answer": answer, "stopped": "answer", "runs": []}
+
+    def graded(*items: tuple[Case, str]) -> list[tuple[Case, dict[str, Any], Grade]]:
+        return [(c, record(c, a), grade(c, record(c, a))) for c, a in items]
+
+    for r in (full := graded((GAS_X2, "204.81 M€"), (BASE, "168.06 M€"))):
+        r[1].update(tool_calls=[], llm_calls=1, prompt_tokens=1, completion_tokens=1, seconds=1.0)
+    partial = graded((BASE, "170 M€"))
+    partial[0][1].update(tool_calls=[], llm_calls=1, prompt_tokens=1, completion_tokens=1, seconds=1.0)
+    text = report([ModelResults("full", full), ModelResults("partial", partial)], [GAS_X2, BASE])
+    same = text.split("## Same questions (1 cases answered by every model)")[1]
+    assert "| full | 1 | 100% (1/1) |" in same and "| partial | 1 | 0% (0/1) |" in same

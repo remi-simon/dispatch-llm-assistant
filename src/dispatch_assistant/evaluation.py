@@ -183,6 +183,30 @@ def load_results(paths: list[Path], cases: list[Case]) -> list[ModelResults]:
     return results
 
 
+def _overall_table(results: list[ModelResults]) -> list[str]:
+    lines = [
+        "| Model | Cases | Answer | Scenario | Grounded | LLM calls | Tool errors | Tokens | Seconds | Unfinished |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for m in results:
+        records = [r for _, r, _ in m.graded]
+        live = [r for r in records if r.get("cached_llm_calls", 0) == 0]
+        cells = [
+            m.label,
+            str(len(m.graded)),
+            _answer_rate(m.graded),
+            _scenario_rate(m.graded),
+            _pct(sum(not g.ungrounded for _, _, g in m.graded), len(m.graded)),
+            _mean([r["llm_calls"] for r in records]),
+            _mean([sum(c["error"] for c in r["tool_calls"]) for r in records], 2),
+            _mean([r["prompt_tokens"] + r["completion_tokens"] for r in records], 0),
+            _mean([r["seconds"] for r in live]),
+            str(sum(r.get("stopped") != "answer" or bool(r.get("error")) for r in records)),
+        ]
+        lines.append("| " + " | ".join(cells) + " |")
+    return lines
+
+
 def report(results: list[ModelResults], cases: list[Case]) -> str:
     """Markdown report: overall metrics, accuracy by family, and the failed cases of each model."""
     lines = ["# Evaluation results", ""]
@@ -199,30 +223,19 @@ def report(results: list[ModelResults], cases: list[Case]) -> str:
         "",
         "## Overall",
         "",
-        "| Model | Cases | Answer | Scenario | Grounded | LLM calls | Tool errors | Tokens | Seconds | Unfinished |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        *_overall_table(results),
     ]
-    for m in results:
-        records = [r for _, r, _ in m.graded]
-        live = [r for r in records if r.get("cached_llm_calls", 0) == 0]
-        lines.append(
-            "| "
-            + " | ".join(
-                [
-                    m.label,
-                    str(len(m.graded)),
-                    _answer_rate(m.graded),
-                    _scenario_rate(m.graded),
-                    _pct(sum(not g.ungrounded for _, _, g in m.graded), len(m.graded)),
-                    _mean([r["llm_calls"] for r in records]),
-                    _mean([sum(c["error"] for c in r["tool_calls"]) for r in records], 2),
-                    _mean([r["prompt_tokens"] + r["completion_tokens"] for r in records], 0),
-                    _mean([r["seconds"] for r in live]),
-                    str(sum(r.get("stopped") != "answer" or bool(r.get("error")) for r in records)),
-                ]
-            )
-            + " |"
-        )
+    common = set.intersection(*({c.id for c, _, _ in m.graded} for m in results))
+    if len(results) > 1 and any(len(m.graded) != len(common) for m in results):
+        same = [ModelResults(m.label, [g for g in m.graded if g[0].id in common]) for m in results]
+        lines += [
+            "",
+            f"## Same questions ({len(common)} cases answered by every model)",
+            "",
+            "The models did not all answer the whole benchmark: this table compares them on the same questions.",
+            "",
+            *_overall_table(same),
+        ]
     lines += [
         "",
         "Grounded: answers whose figures all come from a tool result or the question. "
