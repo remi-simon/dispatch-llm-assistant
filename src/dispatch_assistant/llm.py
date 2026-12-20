@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -51,6 +52,15 @@ ACCESS_ERRORS = {
     402: "the account has no active plan or credit for this API",
     403: "the API key has no access to this model",
 }
+
+
+# Provider error messages name the account (e.g. "in organization `org_...`").
+_ACCOUNT_ID = re.compile(r" in organization `[^`]*`")
+
+
+def without_account_id(message: str) -> str:
+    """A provider error message without the account identifier, to record or show it."""
+    return _ACCOUNT_ID.sub("", message)
 
 
 def _is_daily_quota(exc: RateLimitError) -> bool:

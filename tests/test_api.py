@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx2 as httpx
 from fastapi.testclient import TestClient
-from openai import RateLimitError
+from openai import APIStatusError, RateLimitError
 from openai.types.chat import ChatCompletion
 
 from dispatch_assistant.agent import DEMO_QUESTIONS, Agent
@@ -110,6 +110,13 @@ def test_provider_errors_become_http_errors() -> None:
     limited = httpx.Response(429, text="slow down", request=httpx.Request("POST", "http://localhost"))
     other = _client([RateLimitError("slow down", response=limited, body=None)])
     assert other.post("/api/ask", json={"question": "?"}).status_code == 502
+
+    large = httpx.Response(413, text="too large", request=httpx.Request("POST", "http://localhost"))
+    message = "Request too large for model `m` in organization `org_123` on tokens per minute"
+    rejected = _client([APIStatusError(message, response=large, body=None)])
+    response = rejected.post("/api/ask", json={"question": "?"})
+    assert response.status_code == 502 and "Request too large" in response.json()["detail"]
+    assert "org_123" not in response.json()["detail"]
 
 
 def test_missing_configuration_is_reported() -> None:
