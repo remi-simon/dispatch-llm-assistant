@@ -22,14 +22,12 @@ from openai import APIStatusError
 from .agent import Agent
 from .benchmark import Case
 from .grading import Grade, grade
-from .llm import LLMClient
+from .llm import LLMClient, without_account_id
 from .tools import Session
 
 DEFAULT_RESULTS = Path("eval/results")
 DEFAULT_REPORT = Path("eval/report.md")
 REJECTED_REQUESTS = (400, 413)
-# Provider error messages name the account (e.g. "in organization `org_...`"): kept out of the results.
-_ACCOUNT_ID = re.compile(r" in organization `[^`]*`")
 
 
 def results_path(provider: str, model: str, directory: Path = DEFAULT_RESULTS) -> Path:
@@ -83,7 +81,7 @@ def run_case(agent: Agent, case: Case) -> dict[str, Any]:
         return record | {
             "answer": "",
             "stopped": "error",
-            "error": _ACCOUNT_ID.sub("", f"{exc.status_code}: {exc.message}")[:500],
+            "error": without_account_id(f"{exc.status_code}: {exc.message}")[:500],
             "tool_calls": [],
             "llm_calls": 0,
             "cached_llm_calls": 0,

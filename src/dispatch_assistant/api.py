@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from .agent import DEMO_QUESTIONS, Agent
-from .llm import LLMClient, LLMConfig, ProviderAccessError, QuotaExhaustedError
+from .llm import LLMClient, LLMConfig, ProviderAccessError, QuotaExhaustedError, without_account_id
 from .tools import Session
 
 
@@ -79,15 +79,17 @@ def create_app(agent_factory: Callable[[], Agent] = default_agent) -> FastAPI:
         description="Answers what-if questions on a power dispatch model by driving it through typed tools.",
     )
     lock = threading.Lock()
+    agent_lock = threading.Lock()
     agents: list[Agent] = []
 
     def agent() -> Agent:
-        if not agents:
-            try:
-                agents.append(agent_factory())
-            except ValueError as exc:  # missing API key or unknown provider
-                raise HTTPException(503, f"The LLM is not configured: {exc}") from exc
-        return agents[0]
+        with agent_lock:
+            if not agents:
+                try:
+                    agents.append(agent_factory())
+                except ValueError as exc:  # missing API key or unknown provider
+                    raise HTTPException(503, f"The LLM is not configured: {exc}") from exc
+            return agents[0]
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -126,7 +128,7 @@ def create_app(agent_factory: Callable[[], Agent] = default_agent) -> FastAPI:
             except ProviderAccessError as exc:
                 raise HTTPException(502, str(exc)) from exc
             except APIError as exc:
-                raise HTTPException(502, f"The LLM provider returned an error: {exc}") from exc
+                raise HTTPException(502, f"The LLM provider returned an error: {without_account_id(str(exc))}") from exc
         return AskResponse(
             question=request.question,
             answer=result.answer,
