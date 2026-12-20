@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-20
+
+Fourth milestone: an HTTP API, a demo page and a Docker image.
+
 ### Added
 
 - HTTP API (FastAPI, optional `api` extra): `POST /api/ask` returns the answer with its tool calls and solves,
@@ -15,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   results, solves.
 - `dispatch-assistant serve`.
 - Dockerfile (multi-stage, non-root, health check) and a CI job that builds the image and checks the endpoints.
+- Screenshot of the demo page in the README, on a live `gemini-3.5-flash-lite` answer.
 
 ## [0.3.0] - 2026-12-20
 
@@ -81,7 +86,8 @@ First milestone: the dispatch model and the tools the LLM will call, in plain Py
 - Tests, strict mypy, ruff, pre-commit hooks and GitHub Actions CI.
 - MIT license.
 
-[Unreleased]: https://github.com/remi-simon/dispatch-llm-assistant/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/remi-simon/dispatch-llm-assistant/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/remi-simon/dispatch-llm-assistant/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/remi-simon/dispatch-llm-assistant/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/remi-simon/dispatch-llm-assistant/releases/tag/v0.2.0
 [0.1.0]: https://github.com/remi-simon/dispatch-llm-assistant/releases/tag/v0.1.0

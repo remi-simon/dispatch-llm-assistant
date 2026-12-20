@@ -1,6 +1,6 @@
 [project]
 name = "dispatch-assistant"
-version = "0.3.0"
+version = "0.4.0"
 description = "LLM assistant for scenario analysis on a power dispatch model"
 readme = "README.md"
 authors = [{ name = "Rémi Simon" }]

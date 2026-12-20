@@ -236,4 +236,4 @@ See [CHANGELOG.md](CHANGELOG.md).
 - [x] Week 1: dispatch model, data, tools in plain Python
 - [x] Week 2: agent loop with tool use, on 5 demo questions
 - [x] Week 3: benchmark with solver-computed answers, solver-verified grading, comparison of models on free tiers
-- [ ] Week 4: FastAPI service, demo page, Docker
+- [x] Week 4: FastAPI service, demo page, Docker
