@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx2 as httpx
-from openai import BadRequestError
+from openai import APIStatusError, BadRequestError
 from openai.types.chat import ChatCompletion
 
 from dispatch_assistant.agent import Agent
@@ -126,6 +126,24 @@ def test_a_rejected_request_fails_its_case_only(tmp_path: Path) -> None:
     assert records["gas-x2"]["stopped"] == "error" and "400" in records["gas-x2"]["error"]
     grades = {c.id: g for c, _, g in load_results([output], [GAS_X2, BASE])[0].graded}
     assert not grades["gas-x2"].answer_ok and grades["base"].answer_ok
+
+
+def test_a_request_too_large_fails_its_case_only(tmp_path: Path) -> None:
+    output = tmp_path / "results.jsonl"
+    response = httpx.Response(413, text="Request too large", request=httpx.Request("POST", "http://localhost"))
+    client = ScriptedClient(
+        [
+            APIStatusError(
+                "Request too large for model `m` in organization `org_123` on tokens", response=response, body=None
+            ),
+            _completion("The base case costs 168.06 M€."),
+        ]
+    )
+    assert run(Agent(client), [GAS_X2, BASE], output) == 2
+    records = load_records(output)
+    assert records["gas-x2"]["stopped"] == "error" and "413" in records["gas-x2"]["error"]
+    assert records["base"]["stopped"] == "answer"
+    assert "org_123" not in records["gas-x2"]["error"]
 
 
 def test_report_compares_models_on_the_same_questions() -> None:

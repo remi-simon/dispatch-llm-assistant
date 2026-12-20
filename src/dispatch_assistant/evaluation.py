@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from openai import BadRequestError
+from openai import APIStatusError
 
 from .agent import Agent
 from .benchmark import Case
@@ -27,6 +27,9 @@ from .tools import Session
 
 DEFAULT_RESULTS = Path("eval/results")
 DEFAULT_REPORT = Path("eval/report.md")
+REJECTED_REQUESTS = (400, 413)
+# Provider error messages name the account (e.g. "in organization `org_...`"): kept out of the results.
+_ACCOUNT_ID = re.compile(r" in organization `[^`]*`")
 
 
 def results_path(provider: str, model: str, directory: Path = DEFAULT_RESULTS) -> Path:
@@ -72,13 +75,15 @@ def run_case(agent: Agent, case: Case) -> dict[str, Any]:
         record |= {"provider": client.config.provider, "model": client.config.model}
     try:
         result = agent.ask(case.question, session)
-    except BadRequestError as exc:
-        # The provider rejected one request of this question (e.g. a malformed tool call): a failed case,
-        # not a reason to stop the run.
+    except APIStatusError as exc:
+        # The provider rejected one request of this question: a malformed tool call (400), or a conversation
+        # grown past what the account may send at once (413). A failed case, not a reason to stop the run.
+        if exc.status_code not in REJECTED_REQUESTS:
+            raise
         return record | {
             "answer": "",
             "stopped": "error",
-            "error": f"{exc.status_code}: {exc.message}"[:500],
+            "error": _ACCOUNT_ID.sub("", f"{exc.status_code}: {exc.message}")[:500],
             "tool_calls": [],
             "llm_calls": 0,
             "cached_llm_calls": 0,
