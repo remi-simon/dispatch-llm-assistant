@@ -136,6 +136,46 @@ quota resumes where it stopped. Records keep the raw answers, tool calls and sol
 a change to the grader re-grades past runs without calling the LLM again. The CI never calls an LLM: the benchmark,
 the grader and the runner are tested offline with a scripted client.
 
+### Results
+
+Run on free tiers in December 2026; full report in [eval/report.md](eval/report.md).
+
+| Model | Cases | Answer | Scenario | Grounded | LLM calls | Tokens |
+|---|---|---|---|---|---|---|
+| Gemini `gemini-3.5-flash-lite` | 178 (all) | 99% (177/178) | 100% (141/141) | 92% | 4.6 | 12.3k |
+| Groq `openai/gpt-oss-120b` | 35 | 89% (31/35) | 88% (30/34) | 63% | 4.8 | 12.4k |
+| Groq `openai/gpt-oss-20b` | 43 (subset) | 86% (37/43) | 79% (26/33) | 86% | 4.0 | 8.9k |
+| Groq `qwen/qwen3.8-27b` | 30 | 63% (19/30) | 79% (19/24) | 87% | 2.9 | 8.1k |
+
+On the 22 questions every model answered, answer accuracy is 100%, 82%, 73% and 68% in the same order.
+
+- **Gemini Flash-Lite drives the tools almost perfectly**: its only miss is an infeasible scenario it solved but did
+  not call infeasible.
+- **Both `gpt-oss` models fail every CO2 cap question** (0/3 each) on a unit: asked for a cap of 500 kt, they pass
+  `max_tonnes: 500` and report the dual value of a cap a thousand times tighter. Gemini converts correctly.
+- **`gpt-oss-120b` is the least grounded** (63%): it adds differences and ratios it computes itself from the tool
+  results, which the grader cannot trace to a tool.
+- **Qwen's misses are almost all rejected requests** (11 of 30): Groq checks tool calls against their schema and
+  rejects calls with missing arguments or invented tool names (9 cases), and 2 conversations grew past the free
+  tier's 7,000 input tokens per minute. The agent never sees these errors, so it cannot correct the call.
+
+### Limits of the evaluation
+
+- **Figures, not reasoning.** The grader checks the expected figures, the scenario and the grounding of the figures,
+  not the explanation around them. An answer can quote the right cost and still misread the mechanism: in a manual
+  check, `gpt-oss-120b` described a net storage charge as a net discharge and inverted the direction of the flows.
+- **Lenient phrase checks.** Infeasibility and out-of-scope answers are recognised by phrases ("infeasible", "cannot",
+  …): a hedged answer that contains them passes. This concerns 19 cases (16 infeasible, 3 out of scope); the 16
+  price-setter cases check the unit's name, which is stricter.
+- **One model, synthetic data.** The questions all concern the same 3-zone test case; the scores say how well a model
+  drives this tool set, not how it would do on another model or on real data.
+- **Free-tier quotas.** The Groq models were evaluated on a balanced subset (3 cases per family), and the daily token
+  quotas stopped `gpt-oss-120b` and Qwen before the end of it (35 and 30 of 43 cases); the report compares every model
+  on the 22 questions they all answered. With 22 to 43 cases, a difference of 10 points between two models is within
+  the noise.
+- **Rejected requests count as failures.** A request the provider refuses (malformed tool call, conversation too
+  large for the free tier) fails its case: this measures the model on this provider and tier, not the model alone.
+
 ## Development
 
 ```bash
@@ -157,5 +197,5 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 - [x] Week 1: dispatch model, data, tools in plain Python
 - [x] Week 2: agent loop with tool use, on 5 demo questions
-- [ ] Week 3: benchmark with solver-computed answers, solver-verified grading, comparison of Gemini, Groq and Mistral
+- [x] Week 3: benchmark with solver-computed answers, solver-verified grading, comparison of models on free tiers
 - [ ] Week 4: FastAPI service, Docker, demo, measured results
