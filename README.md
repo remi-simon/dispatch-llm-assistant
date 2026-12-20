@@ -105,6 +105,11 @@ default, `gemini-3.5-flash-lite`, is fast and has been enough for the demo; a qu
 `dispatch-assistant serve` runs an HTTP API (FastAPI) and a one-page demo at <http://localhost:8000>: type a question,
 or pick an example, and read the answer with the tool calls and the solves behind it.
 
+![Demo page: the answer to "What if the gas price doubled?", the four tool calls and the two solves behind it](docs/demo.png)
+
+*A live answer from `gemini-3.5-flash-lite`: the agent reads the gas price, doubles it, solves and compares the runs;
+the figures match the solver's reference (204.81 M€, +280.1 kt of CO2).*
+
 ```bash
 uv sync --extra api
 uv run dispatch-assistant serve                     # or: --provider groq --model openai/gpt-oss-120b
